@@ -17,7 +17,7 @@ resource "google_project_service" "enabled" {
   disable_on_destroy = false
 }
 
-# Container images for the collector and agent (pushed by CI in a later step).
+# Container images for the collector and agent (pushed by .github/workflows/deploy.yml).
 resource "google_artifact_registry_repository" "images" {
   repository_id = var.name_prefix
   location      = var.region
@@ -28,7 +28,7 @@ resource "google_artifact_registry_repository" "images" {
   depends_on = [google_project_service.enabled]
 }
 
-# Archive for raw FlowBatch records (written by the collector in a later step).
+# Archive for raw FlowBatch records (written by the collector).
 resource "google_storage_bucket" "archive" {
   # Bucket names are global; the project ID makes this unique.
   name     = "${var.name_prefix}-archive-${var.project_id}"

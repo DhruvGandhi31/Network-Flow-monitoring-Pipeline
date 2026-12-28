@@ -1,0 +1,21 @@
+# The only values that differ between GCP projects. Fill them from
+# `terraform output` in infra/terraform. Kustomize copies them into the other
+# manifests (see `replacements` in kustomization.yaml); the local-config
+# annotation means this object itself is never sent to the cluster.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: deploy-settings
+  annotations:
+    config.kubernetes.io/local-config: "true"
+data:
+  # "$(terraform output -raw artifact_registry_repo)/collector:<tag>"
+  collectorImage: us-central1-docker.pkg.dev/your-gcp-project-id/netflow-sentry/collector:latest
+  # terraform output -raw collector_service_account
+  collectorGcpServiceAccount: netflow-sentry-collector@your-gcp-project-id.iam.gserviceaccount.com
+  # terraform output -raw archive_bucket
+  archiveBucket: netflow-sentry-archive-your-gcp-project-id
+  # Who may reach the public gRPC endpoint: the agents' egress IP, e.g.
+  # "$(curl -s https://ifconfig.me)/32". The default is a reserved
+  # documentation range (TEST-NET-3), so nobody gets in until this is set.
+  agentSourceRange: 203.0.113.0/32

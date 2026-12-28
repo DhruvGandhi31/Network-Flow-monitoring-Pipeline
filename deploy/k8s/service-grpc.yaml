@@ -1,0 +1,22 @@
+# Public entry point for agents, which run on the hosts being monitored,
+# outside the cluster. On GKE this provisions an external passthrough Network
+# Load Balancer, which bills while it exists.
+#
+# The gRPC endpoint has no TLS or auth yet, so it is locked to the agents'
+# source range (set in settings.yaml) instead of being open to the internet.
+apiVersion: v1
+kind: Service
+metadata:
+  name: collector-grpc
+  labels:
+    app.kubernetes.io/name: collector
+spec:
+  type: LoadBalancer
+  selector:
+    app.kubernetes.io/name: collector
+  ports:
+    - name: grpc
+      port: 50051
+      targetPort: grpc
+  loadBalancerSourceRanges:
+    - SET_BY_KUSTOMIZE  # from settings.yaml

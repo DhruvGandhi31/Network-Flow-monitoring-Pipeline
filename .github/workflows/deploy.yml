@@ -1,0 +1,110 @@
+# Pushes images to Artifact Registry and rolls the collector out to GKE, after CI
+# passes on main or when started by hand.
+#
+# Off until configured. Set these repository variables (Settings > Secrets and
+# variables > Actions > Variables) from `terraform output` in infra/terraform:
+#
+#   Push images:  GCP_WORKLOAD_IDENTITY_PROVIDER, GCP_SERVICE_ACCOUNT,
+#                 ARTIFACT_REGISTRY_REPO
+#   Also deploy:  GKE_CLUSTER, GCP_REGION, GCP_PROJECT_ID, ARCHIVE_BUCKET,
+#                 COLLECTOR_SERVICE_ACCOUNT, AGENT_SOURCE_RANGE
+#
+# None of them are secrets: authentication is GitHub OIDC, with no stored key.
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  # The commit CI tested, not whatever main points to by now.
+  COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+jobs:
+  push-images:
+    # `event == 'push'` matters: a pull request from a fork's own `main` branch also
+    # matches the branch filter above, and must never reach the credentials below.
+    if: >-
+      vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push'))
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service: [collector, agent]
+    env:
+      IMAGE: ${{ vars.ARTIFACT_REGISTRY_REPO }}/${{ matrix.service }}
+      SERVICE: ${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.COMMIT }}
+
+      - id: auth
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+          token_format: access_token
+
+      - name: Log in to Artifact Registry
+        env:
+          TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: echo "$TOKEN" | docker login -u oauth2accesstoken --password-stdin "https://${IMAGE%%/*}"
+
+      - name: Build and push
+        run: |
+          docker build -f "docker/$SERVICE.Dockerfile" -t "$IMAGE:$COMMIT" .
+          docker push "$IMAGE:$COMMIT"
+
+  deploy:
+    needs: push-images
+    if: vars.GKE_CLUSTER != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.COMMIT }}
+
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/get-gke-credentials@v3
+        with:
+          cluster_name: ${{ vars.GKE_CLUSTER }}
+          location: ${{ vars.GCP_REGION }}
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+
+      - name: Fill in deploy settings
+        env:
+          COLLECTOR_IMAGE: ${{ vars.ARTIFACT_REGISTRY_REPO }}/collector:${{ env.COMMIT }}
+          COLLECTOR_SERVICE_ACCOUNT: ${{ vars.COLLECTOR_SERVICE_ACCOUNT }}
+          ARCHIVE_BUCKET: ${{ vars.ARCHIVE_BUCKET }}
+          AGENT_SOURCE_RANGE: ${{ vars.AGENT_SOURCE_RANGE }}
+        run: bash scripts/render_k8s_settings.sh > settings.yaml && mv settings.yaml deploy/k8s/settings.yaml
+
+      - name: Apply and wait for the rollout
+        run: |
+          kubectl apply -k deploy/k8s
+          kubectl -n netflow-sentry rollout status deployment/collector --timeout=10m
+
+      - name: Show what happened if the rollout failed
+        if: failure()
+        run: |
+          kubectl -n netflow-sentry get pods,events || true
+          kubectl -n netflow-sentry logs deployment/collector --tail=50 || true

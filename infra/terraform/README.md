@@ -1,8 +1,8 @@
 # Terraform — GCP foundation
 
-Cloud infrastructure so far. It provisions only cheap, stateless-ish resources
-(storage, registry, identities); the GKE Autopilot cluster (the part that bills while it runs) is a
-later, separate change.
+The Google Cloud infrastructure. It provisions only cheap, stateless-ish resources
+(storage, registry, identities) by default. The GKE Autopilot cluster, the part
+that bills while it runs, is opt-in.
 
 | Resource | Purpose |
 |---|---|
@@ -46,8 +46,8 @@ No service-account keys are created anywhere.
 | `google_service_account_iam_member.ci_wif` | Allows only that repo's identities to impersonate the CI service account. |
 
 After `apply`, copy the `ci_service_account` and `workload_identity_provider`
-outputs into the deploy workflow (next change) for
-`google-github-actions/auth`.
+outputs into the repository variables used by `.github/workflows/deploy.yml`,
+which lists them all at the top of the file.
 
 **Destroy/re-create caveat:** GCP soft-deletes a Workload Identity pool for 30
 days and won't reuse its ID. If you `destroy` and re-`apply` within that
