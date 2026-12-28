@@ -21,12 +21,27 @@ Two independent transport hops:
    reads whatever counters/gauges are currently in the collector's process
    memory.
 
-The collector is the only component that talks to both sides. It has no
-persistent storage of its own — all state is in-memory Prometheus metric
-objects (`prometheus_client.Counter` / `Gauge`), which is why a collector
-restart resets counters to zero. That's an accepted trade-off for this stage
-of the project; the roadmap's GCS archival step (see `roadmap.md`) is what
-would add durable storage independent of the collector's process lifetime.
+The collector is the only component that talks to both sides. Its metric state
+and anomaly baselines live in process memory, so a restart resets counters to
+zero (Prometheus' `rate()` and `increase()` handle that) and each agent's
+baseline is learned again. Raw records outlive the process only when archival
+is enabled (`collector/archive.py`).
+
+## What happens when a connection fails
+
+- **Collector restarts or is unreachable:** the agent logs the error and
+  reconnects with exponential backoff (1s doubling to `RECONNECT_MAX_SECONDS`,
+  with random jitter so a fleet doesn't return in lockstep). The backoff resets
+  once a batch is acknowledged.
+- **Peer vanishes without closing the connection** (host crash, network
+  partition): both sides send gRPC keepalive pings every 30s and give up after
+  10s without a reply.
+- **Too many agents:** a stream occupies one collector thread, so streams beyond
+  `MAX_AGENT_STREAMS` are refused with `RESOURCE_EXHAUSTED` and the agent
+  retries.
+- **What can be lost:** batches are not replayed. One in flight when a stream
+  breaks is gone. In snapshot mode the next snapshot covers the same
+  connections; in pcap mode that interval's byte counts are missed.
 
 ## Why bidirectional gRPC streaming (not unary calls, not REST)
 
@@ -37,8 +52,7 @@ streaming (`rpc StreamFlows(stream FlowBatch) returns (stream BatchAck)`)
 matches the actual shape of the problem: one agent opens one connection for
 its entire lifetime and pushes an indefinite sequence of batches down it,
 while acks flow back on the same connection without a new handshake each
-time. It's also the more technically substantial gRPC pattern to demonstrate
-on a resume project versus a unary call.
+time.
 
 Concretely, in `agent/collector_client.py`, `FlowStreamer._batch_generator()`
 is a Python generator that yields `FlowBatch` messages on a timer; that
@@ -64,9 +78,33 @@ deliberate scope decision:
   counters per flow; this doesn't, and the README/roadmap says so explicitly
   rather than implying otherwise.
 
-A pcap-based capture mode (via `scapy` or similar) that yields real
-byte/packet counters is on the roadmap, gated behind a config flag, because
-it needs elevated privileges and isn't portable the same way.
+`CAPTURE_MODE=pcap` (`agent/pcap_capture.py`) is the opt-in alternative that
+does count bytes and packets. It is not the default because it needs elevated
+privileges. Packets are only counted, never stored or sent anywhere, and the
+capture is not promiscuous, so it sees only the host's own traffic. Two limits
+to know about: it listens on one interface, and it decodes packets in Python,
+so on a busy link the kernel will drop some. The agent logs how many, and
+`PCAP_FILTER` narrows what it has to look at.
+
+## Why anomaly detection runs in the collector
+
+`collector/anomaly.py` scores each batch as it arrives. The alternative was
+PromQL (`stddev_over_time` and friends), but that only sees the value at each
+scrape, so a one-second spike between scrapes would be missed.
+
+Each agent gets an exponentially weighted mean and variance of records per
+batch. Three details keep it usable:
+
+- **A floor on the standard deviation** (5% of the mean, at least 1 record).
+  A container agent that always reports 3 connections has zero variance, and
+  without a floor a 4th would be an extreme outlier.
+- **Outliers are clamped before they update the baseline**, so one spike can't
+  hide the next.
+- **They still count a little**, so a lasting change in level alerts, then
+  becomes the new normal within a few batches.
+
+It knows nothing about time of day or about individual destinations: a slow
+increase, or a change that keeps the connection count the same, is not flagged.
 
 ## Why metrics.py is separate from server.py
 
@@ -87,8 +125,5 @@ addresses anywhere in `agent/` or `collector/`. This is what makes the exact
 same Docker image behave correctly in three different contexts without a
 rebuild: a bare local process (`COLLECTOR_ADDRESS=localhost:50051`), a
 Compose service (`COLLECTOR_ADDRESS=collector:50051`, resolved by Docker's
-embedded DNS), and — per the roadmap — a GKE pod (`COLLECTOR_ADDRESS`
-pointing at a Kubernetes Service DNS name or an Ingress/LoadBalancer
-address). It's the standard
-12-factor-app pattern, applied because this project is explicitly meant to
-demonstrate deployability, not just local correctness.
+embedded DNS), and a Kubernetes pod (`deploy/k8s/deployment.yaml`). This is the
+standard 12-factor-app pattern.

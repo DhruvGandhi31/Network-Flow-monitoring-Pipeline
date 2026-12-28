@@ -17,11 +17,13 @@ One observed connection at the moment of capture.
 | `dst_ip` | string | Remote address (empty for listening sockets with no peer) |
 | `dst_port` | uint32 | Remote port (0 if no peer) |
 | `protocol` | string | `"tcp"` or `"udp"` |
-| `status` | string | Connection state as reported by the OS: `ESTABLISHED`, `LISTEN`, `TIME_WAIT`, `NONE` (UDP has no handshake state), etc. |
+| `status` | string | Connection state as reported by the OS (`NONE` in pcap mode if the connection had already closed): `ESTABLISHED`, `LISTEN`, `TIME_WAIT`, `NONE` (UDP has no handshake state), etc. |
 | `process_name` | string | Owning process name, resolved via `psutil.Process(pid).name()`; empty if unresolvable (`AccessDenied`/`NoSuchProcess`) or no pid |
 | `pid` | int32 | Owning process id, 0 if unknown |
 | `timestamp_unix` | int64 | Capture time, seconds since epoch |
 | `agent_id` | string | Which agent produced this record |
+| `bytes_sent`, `bytes_received` | uint64 | IP-layer bytes since the previous batch, from the agent's side. Always 0 in snapshot mode |
+| `packets_sent`, `packets_received` | uint64 | Packets since the previous batch. Always 0 in snapshot mode |
 
 ### `FlowBatch`
 

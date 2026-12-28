@@ -10,7 +10,7 @@ name, resolved via Compose's embedded DNS).
 When archival is enabled the collector also exports
 `netflow_archive_objects_written_total`, `netflow_archive_records_written_total`,
 `netflow_archive_write_failures_total` and `netflow_archive_records_dropped_total`
-(unlabelled counters; not yet on the dashboard). A non-zero failures or dropped
+(unlabelled counters). A non-zero failures or dropped
 counter is the signal that archival is unhealthy.
 
 `prometheus_client` also auto-exports standard process/GC metrics
@@ -37,23 +37,41 @@ Anonymous viewer access is enabled in `docker-compose.yml`
 viewable at `http://localhost:3000` with no login; `admin`/`admin` is set for
 editing.
 
+The datasource sets `timeInterval: 5s` to match the scrape interval. Without it
+Grafana assumes 15s and steps over short spikes.
+
 ## Dashboard panels (`flow_overview.json`)
 
-| Panel | Type | PromQL | What it shows |
-|---|---|---|---|
-| Flow rate by protocol | timeseries | `sum by (protocol) (rate(netflow_flows_received_total[1m]))` | tcp vs udp flow throughput |
-| Flow rate by connection status | timeseries | `sum by (status) (rate(netflow_flows_received_total[1m]))` | ESTABLISHED / LISTEN / TIME_WAIT / etc. breakdown |
-| Active agents | stat | `netflow_active_agents` | Count of distinct agents that have connected |
-| Last batch size by agent | timeseries | `netflow_last_batch_size` (legend `{{agent_id}}`) | Most recent batch record count, per agent |
-| Batches received per agent | timeseries | `sum by (agent_id) (rate(netflow_batches_received_total[1m]))` | Batch send rate, per agent — a stand-in health signal for "is this agent still reporting" |
+The *Agent* menu at the top filters every panel except active agents and archive
+failures.
 
-## Verified rendering
+| Panel | PromQL (without the agent filter) |
+|---|---|
+| Active agents | `netflow_active_agents` |
+| Records in latest batches | `sum(netflow_last_batch_size)` |
+| Anomalies, last hour | `sum(increase(netflow_anomalies_total[1h]))` |
+| Archive failures and drops, last hour | `increase(...[1h])` of the write-failure and dropped-record counters, added |
+| Records per second by protocol | `sum by (protocol) (rate(netflow_flows_received_total[1m]))` |
+| Records per second by connection status | `sum by (status) (rate(netflow_flows_received_total[1m]))` |
+| Batch size against baseline | `netflow_last_batch_size` and `netflow_flow_baseline` |
+| Deviation from baseline (z-score) | `netflow_flow_zscore`, with lines at ±4 |
+| Traffic volume by direction | `sum by (direction) (rate(netflow_bytes_total[1m]))` |
+| Batches per second by agent | `sum by (agent_id) (rate(netflow_batches_received_total[1m]))` |
 
-This dashboard was not just provisioned and assumed correct — it was
-rendered in an actual headless browser (Playwright + Chromium, installed for
-this purpose since neither was already present in the environment) against
-the live running stack, and screenshotted. All five panels showed real data
-curves with no "No data" placeholders and zero browser console errors. Full
-details, including the exact commands and API responses checked beforehand
-(Prometheus target health, Grafana datasource/dashboard listing via its
-REST API), are in `verification-log.md`.
+"Records per second" counts reported records, not new connections: a connection
+that stays open is reported in every batch.
+
+The ±4 lines are fixed in the dashboard. Change them too if you change
+`ANOMALY_THRESHOLD`.
+
+## Alerts (`deploy/prometheus/alerts.yml`)
+
+| Alert | Fires when |
+|---|---|
+| `CollectorDown` | Prometheus can't scrape the collector for 30s |
+| `AgentsDisconnected` | Fewer agents are connected than at some point in the last 15 minutes, for 1 minute |
+| `FlowAnomaly` | Any agent had an anomalous batch in the last 2 minutes |
+| `ArchiveUnhealthy` | Archive writes failed or records were dropped in the last 5 minutes |
+
+They show at http://localhost:9090/alerts. No Alertmanager is configured, so
+nothing is sent.
