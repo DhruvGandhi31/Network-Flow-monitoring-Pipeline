@@ -20,6 +20,9 @@ dev = [
   "pytest>=8.0",
   "ruff>=0.5",
 ]
+pcap = [
+  "scapy>=2.6",
+]
 gcp = [
   "google-cloud-storage>=2.18",
 ]
@@ -30,3 +33,4 @@ where = ["src"]
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+extend-exclude = ["src/netflow_sentry/proto_gen"]  # generated code

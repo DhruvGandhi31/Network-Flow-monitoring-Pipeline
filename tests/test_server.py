@@ -1,5 +1,7 @@
 from unittest.mock import MagicMock
 
+from netflow_sentry.collector import metrics
+from netflow_sentry.collector.anomaly import AnomalyDetector
 from netflow_sentry.collector.server import FlowCollectorServicer
 from netflow_sentry.proto_gen import flow_pb2
 
@@ -40,3 +42,13 @@ def test_stream_flows_hands_records_to_archiver():
 def test_stream_flows_works_without_archiver():
     servicer = FlowCollectorServicer(archiver=None)
     assert len(list(servicer.StreamFlows(iter([_batch("srv-test", 1)]), _context()))) == 1
+
+
+def test_spike_is_counted_as_an_anomaly():
+    servicer = FlowCollectorServicer(detector=AnomalyDetector(warmup_batches=3))
+    spikes = metrics.ANOMALIES_TOTAL.labels(agent_id="spiky", kind="spike")
+    before = spikes._value.get()
+
+    list(servicer.StreamFlows(iter([_batch("spiky", n) for n in (5, 5, 5, 5, 200)]), _context()))
+
+    assert spikes._value.get() == before + 1

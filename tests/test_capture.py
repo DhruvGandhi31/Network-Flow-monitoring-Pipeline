@@ -1,6 +1,6 @@
 from unittest.mock import MagicMock, patch
 
-from netflow_sentry.agent.capture import capture_flows
+from netflow_sentry.agent.capture import SnapshotSource, capture_flows
 
 
 def _fake_conn(laddr, raddr, status, pid, conn_type=1):
@@ -48,3 +48,21 @@ def test_capture_flows_skips_connections_without_laddr(mock_net_connections):
     records = capture_flows(agent_id="test-agent")
 
     assert records == []
+
+
+@patch("netflow_sentry.agent.capture.psutil.net_connections")
+def test_snapshot_source_merges_samples_and_keeps_short_lived_connections(mock_net_connections):
+    lasting = (("127.0.0.1", 5000), ("10.0.0.5", 443))
+    brief = _fake_conn(("127.0.0.1", 6000), ("10.0.0.6", 80), "ESTABLISHED", pid=None)
+    source = SnapshotSource("a")
+
+    mock_net_connections.return_value = [_fake_conn(*lasting, "SYN_SENT", pid=None), brief]
+    source.sample()
+    mock_net_connections.return_value = [_fake_conn(*lasting, "ESTABLISHED", pid=None)]
+    source.sample()
+
+    assert {(r.src_port, r.status) for r in source.drain()} == {
+        (5000, "ESTABLISHED"),
+        (6000, "ESTABLISHED"),
+    }
+    assert source.drain() == []
