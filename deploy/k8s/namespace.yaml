@@ -1,0 +1,5 @@
+# Must match var.k8s_namespace in infra/terraform (Workload Identity binding).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: netflow-sentry

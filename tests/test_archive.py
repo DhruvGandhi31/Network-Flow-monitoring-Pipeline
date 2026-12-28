@@ -186,16 +186,7 @@ def test_local_dir_sink_creates_nested_path(tmp_path):
 
 
 def _config(**kw):
-    base = {
-        "grpc_port": 1,
-        "metrics_port": 2,
-        "archive_bucket": "",
-        "archive_local_dir": "",
-        "archive_flush_seconds": 60,
-        "archive_max_buffered_records": 10,
-    }
-    base.update(kw)
-    return CollectorConfig(**base)
+    return CollectorConfig(**kw)
 
 
 def test_build_archiver_disabled_by_default():

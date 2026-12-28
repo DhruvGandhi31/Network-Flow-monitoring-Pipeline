@@ -14,6 +14,13 @@ message FlowRecord {
   int32 pid = 8;
   int64 timestamp_unix = 9;
   string agent_id = 10;
+
+  // Traffic volume since the previous batch, from the agent's point of view.
+  // Only filled in by the pcap capture mode; always 0 in snapshot mode.
+  uint64 bytes_sent = 11;
+  uint64 bytes_received = 12;
+  uint64 packets_sent = 13;
+  uint64 packets_received = 14;
 }
 
 message FlowBatch {

@@ -5,26 +5,9 @@
 Two frozen dataclasses, each with a `from_env()` classmethod — the only place
 environment variables are read in the whole codebase.
 
-```python
-AgentConfig:
-    agent_id: str                    # AGENT_ID, default: socket.gethostname()
-    collector_address: str           # COLLECTOR_ADDRESS, default: "localhost:50051"
-    capture_interval_seconds: float  # CAPTURE_INTERVAL_SECONDS, default: 5  (reserved, not yet used)
-    batch_flush_seconds: float       # BATCH_FLUSH_SECONDS, default: 5
-
-CollectorConfig:
-    grpc_port: int      # GRPC_PORT, default: 50051
-    metrics_port: int   # METRICS_PORT, default: 9100
-    archive_bucket: str                  # ARCHIVE_BUCKET, default: "" (disabled)
-    archive_local_dir: str               # ARCHIVE_LOCAL_DIR, default: "" (disabled)
-    archive_flush_seconds: float         # ARCHIVE_FLUSH_SECONDS, default: 60
-    archive_max_buffered_records: int    # ARCHIVE_MAX_BUFFERED_RECORDS, default: 50000
-```
-
-`capture_interval_seconds` is parsed but not currently consumed anywhere —
-capture happens once per flush cycle (`batch_flush_seconds`), not on a
-separate sampling timer. It's reserved for a future change where capture and
-flush intervals diverge (e.g. sample every 1s, batch-send every 10s).
+`AgentConfig` and `CollectorConfig`. Every variable is described in
+`configuration.md`. Values that can't work (a zero interval, an unknown
+`CAPTURE_MODE`) raise at startup.
 
 ## Agent — `src/netflow_sentry/agent/`
 
@@ -42,34 +25,46 @@ flush intervals diverge (e.g. sample every 1s, batch-send every 10s).
    builds a `flow_pb2.FlowRecord`.
 
 No filtering by protocol/state — every visible connection becomes a record.
-No deduplication across snapshots — if the same connection is still open on
-the next capture, it's reported again as a fresh record (this is a snapshot
-model, not a delta/event model).
+
+A capture mode is a `FlowSource`: `start()`, `sample()`, `drain()`, `close()`.
+`build_source(config)` picks one from `CAPTURE_MODE`.
+
+`SnapshotSource` is the default. `sample()` takes a snapshot, and `drain()`
+returns the connections seen since the last drain, each once and in its latest
+state. A connection still open in the next batch is reported again: this is a
+snapshot model, not an event model.
+
+### `pcap_capture.py`
+
+`PcapSource` counts bytes and packets with scapy.
+
+- `open_capture()` opens the interface through libpcap/Npcap, before the sniffer
+  thread starts, so missing privileges stop the agent with a clear error. It
+  forces libpcap because scapy's own Linux socket has a 64 KB buffer: a 1 MB
+  transfer in testing was counted as 154 KB.
+- `FlowTable` adds each packet to its flow, oriented as local → remote using the
+  host's own addresses. It holds at most 50,000 flows per batch window.
+- `drain()` joins the flows with the connection table to fill in process, pid and
+  status. A connection that has already closed may have no process name.
+- Sizes are IP-layer bytes, so they include IP and TCP/UDP headers but not
+  Ethernet framing.
+- Packets the kernel dropped because the agent fell behind are logged.
 
 ### `collector_client.py` — `FlowStreamer`
 
-- `_batch_generator()`: an infinite generator (until `self._stop_event` is
-  set) that calls `capture_flows()`, wraps the result in a `FlowBatch` with
-  the current timestamp, `yield`s it, then waits `batch_flush_seconds`
-  (interruptibly, via `Event.wait()` rather than `time.sleep()`, so `stop()`
-  can end the loop without waiting out a full interval). If `capture_flows()`
-  raises, the exception is logged and an **empty** batch is sent instead of
-  crashing the stream.
-- `run()`: opens `grpc.insecure_channel(collector_address)` — no TLS, no
-  auth; acceptable for a local/demo deployment, called out explicitly as a
-  gap for a production posture — builds a `FlowCollectorStub`, and calls
-  `stub.StreamFlows(self._batch_generator())`. Iterating the result consumes
-  `BatchAck`s as they arrive and logs each one. A `grpc.RpcError` (e.g.
-  collector unreachable, stream reset) is caught and logged rather than
-  propagated; the channel is always closed in a `finally`.
-- `stop()`: sets the stop event, letting the generator's current `wait()`
-  return early and the generator itself terminate, which ends the RPC
-  cleanly from the client side.
+- `_batch_generator()` yields a batch immediately and then every
+  `BATCH_FLUSH_SECONDS`, sampling every `CAPTURE_INTERVAL_SECONDS` in between.
+  If capture fails, the error is logged and an **empty** batch is sent.
+- `_stream_once()` runs one gRPC stream (no TLS, no auth) and logs the acks.
+- `run()` repeats that until `stop()`, with exponential backoff and jitter
+  between attempts.
+- `stop()` interrupts any wait, so the agent exits promptly and the stream is
+  closed cleanly.
 
 ### `main.py`
 
-Configures root logging, builds `AgentConfig.from_env()`, runs
-`FlowStreamer.run()`, and calls `.stop()` on `KeyboardInterrupt`.
+Configures logging, builds the streamer, and calls `stop()` on `SIGINT` or
+`SIGTERM`.
 
 ## Collector — `src/netflow_sentry/collector/`
 
@@ -83,24 +78,33 @@ instance of each metric per process):
 |---|---|---|---|
 | `netflow_flows_received_total` | Counter | `agent_id`, `protocol`, `status` | Incremented once per `FlowRecord` in every batch |
 | `netflow_batches_received_total` | Counter | `agent_id` | Incremented once per `FlowBatch` |
-| `netflow_active_agents` | Gauge | *(none)* | Count of distinct `agent_id`s seen since process start (tracked via a module-level `set()`, `_seen_agents`) |
+| `netflow_active_agents` | Gauge | *(none)* | Distinct agents with an open stream right now |
 | `netflow_last_batch_size` | Gauge | `agent_id` | `len(records)` from the most recent batch for that agent |
+| `netflow_bytes_total` | Counter | `agent_id`, `protocol`, `direction` | IP-layer bytes, `sent` or `received`. pcap mode only |
+| `netflow_packets_total` | Counter | `agent_id`, `protocol`, `direction` | Packets. pcap mode only |
+| `netflow_flow_baseline` | Gauge | `agent_id` | Records per batch the anomaly detector expects |
+| `netflow_flow_zscore` | Gauge | `agent_id` | How far the latest batch was from that, in standard deviations |
+| `netflow_anomalies_total` | Counter | `agent_id`, `kind` | Batches beyond `ANOMALY_THRESHOLD`; `kind` is `spike` or `drop` |
+| `netflow_archive_*_total` | Counter | *(none)* | See `archive.py` below |
 
-`record_batch(agent_id, records)` is the single update function — see
-`architecture.md` for why it's kept separate from the gRPC servicer. Note
-`_seen_agents` and all metric state live only in process memory: a collector
-restart zeroes every counter and forgets every agent it had seen.
+`record_batch()` and `record_score()` update these per batch; see
+`architecture.md` for why they're separate from the gRPC servicer.
+`agent_connected()` and `agent_disconnected()` follow streams opening and
+closing. When an agent's last stream closes its gauges are removed, so the
+dashboard doesn't keep showing its final values.
+
+### `anomaly.py`
+
+`AnomalyDetector.observe(agent_id, value)` returns a `Score` (baseline, z-score,
+kind). See "Why anomaly detection runs in the collector" in `architecture.md`.
 
 ### `server.py` — `FlowCollectorServicer`
 
 Implements the generated `flow_pb2_grpc.FlowCollectorServicer` base class.
 `StreamFlows(self, request_iterator, context)` is a generator method:
-
-```python
-for batch in request_iterator:      # blocks for each incoming FlowBatch
-    record_batch(batch.agent_id, batch.records)
-    yield flow_pb2.BatchAck(success=True, records_received=len(batch.records), message=f"ok:batch#{n}")
-```
+for each batch it updates metrics, hands the
+records to the archiver, scores the batch, and yields a `BatchAck`. The first
+batch's `agent_id` identifies the whole stream.
 
 Logs stream open/close (with `context.peer()`, the client address) and a
 running batch count in a `finally` block, so a disconnect is always visible
@@ -111,12 +115,9 @@ in collector logs even if the loop exits via exception.
 Starts the Prometheus HTTP exporter (`prometheus_client.start_http_server`)
 on `METRICS_PORT` **before** starting the gRPC server, so `/metrics` is
 guaranteed reachable as soon as the process is listening on `GRPC_PORT`.
-Builds a `grpc.server` backed by a `ThreadPoolExecutor(max_workers=16)` —
-each concurrent agent stream occupies one worker thread for the life of the
-connection, so 16 is the practical concurrent-agent ceiling for a single
-collector instance as currently configured (not tuned for scale, just a
-default). Registers the servicer, binds `[::]:{GRPC_PORT}` (all interfaces,
-IPv4+IPv6), starts, and blocks on `wait_for_termination()`.
+`build_server()` in `server.py` creates the gRPC server. Each open stream holds
+one worker thread, so `MAX_AGENT_STREAMS` (default 64) is the agent limit;
+streams beyond it are refused with `RESOURCE_EXHAUSTED`.
 
 It also builds the optional archiver (`build_archiver`) and handles shutdown:
 `SIGTERM` (sent by Kubernetes and `docker stop`) and Ctrl+C both call

@@ -1,5 +1,5 @@
 # Identities for netflow-sentry. No long-lived keys are created anywhere:
-#  - the collector (runs in GKE, later) will use Workload Identity for GKE;
+#  - the collector (runs in GKE) uses Workload Identity for GKE;
 #  - GitHub Actions authenticates via Workload Identity Federation (OIDC).
 
 # --- Collector runtime identity ---------------------------------------------

@@ -7,3 +7,7 @@ datasources:
     url: http://prometheus:9090
     isDefault: true
     editable: true
+    jsonData:
+      # Match scrape_interval in prometheus.yml. Grafana assumes 15s otherwise, which
+      # skips over short spikes.
+      timeInterval: 5s

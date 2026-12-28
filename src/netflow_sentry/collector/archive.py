@@ -32,6 +32,10 @@ from netflow_sentry.common.config import CollectorConfig
 
 logger = logging.getLogger(__name__)
 
+# How long close() waits for an upload already in progress. Must leave time for the
+# final flush within the container's stop timeout (30s in deploy/k8s).
+CLOSE_JOIN_SECONDS = 10
+
 
 class Sink(Protocol):
     def write(self, name: str, data: bytes) -> None: ...
@@ -88,6 +92,10 @@ def record_to_dict(record, received_at: float) -> dict:
         "process_name": record.process_name,
         "pid": record.pid,
         "timestamp_unix": record.timestamp_unix,
+        "bytes_sent": record.bytes_sent,
+        "bytes_received": record.bytes_received,
+        "packets_sent": record.packets_sent,
+        "packets_received": record.packets_received,
         "received_at": received_at,
     }
 
@@ -173,7 +181,7 @@ class FlowArchiver:
         """Stop the background thread and do a final flush (call on shutdown)."""
         self._stop.set()
         if self._thread.is_alive():
-            self._thread.join(timeout=self._flush_interval + 5)
+            self._thread.join(timeout=CLOSE_JOIN_SECONDS)
         self.flush()
 
 

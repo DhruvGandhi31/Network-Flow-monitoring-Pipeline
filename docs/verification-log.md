@@ -2,8 +2,47 @@
 
 A record of what has actually been run and observed, as distinct from what
 has merely been written. Kept so future work doesn't have to guess whether a
-claim like "the dashboard works" was verified or assumed. See `CLAUDE.md` →
-"Verification standard for this repo" for the policy this log is enforcing.
+claim like "the dashboard works" was verified or assumed. The
+rule it enforces: nothing is called done from reading code alone.
+
+## Session 5 — reconnects, anomaly detection, pcap mode, deployment (2026-12-29)
+
+- **Compose stack** with three agents: the bundled one, one on the Windows host
+  in snapshot mode, and one on the host in pcap mode. Opening 300 local
+  connections was logged as `anomaly: spike from workstation: 1192 records,
+  expected about 780 (z=10.6)`, and the `FlowAnomaly` alert fired.
+- **Reconnect**: after `docker compose restart collector`, all three agents
+  reconnected by themselves within about 3 seconds.
+- **pcap accuracy** (Linux container): a transfer of 1,000,000 bytes out and
+  200,000 bytes back was counted as 1,002,036 sent and 202,088 received. The
+  difference is TCP/IP headers. Also ran on Windows with Npcap.
+- **Two pcap bugs found by running it**, both invisible to the unit tests at the
+  time. At first nothing was recorded, because scapy's protocol modules weren't
+  imported. Then the same transfer was counted as 154,224 bytes, because scapy's
+  Linux socket has a 64 KB buffer and the kernel dropped the rest. Fixed by
+  capturing through libpcap; kernel drops are now logged.
+- **pcap without privileges** exits with an error that names the cause.
+- **Archival** through the real `google-cloud-storage` client to a GCS emulator
+  (`fake-gcs-server`), from a container with a read-only filesystem and no
+  capabilities. `docker stop` flushed the buffer to one object, which was read
+  back.
+- **Kubernetes** (k3s v1.31.4): manifests applied with settings from
+  `scripts/render_k8s_settings.sh`, rollout succeeded, and an agent outside the
+  cluster streamed through the load balancer and reconnected after its pod was
+  deleted. `ARCHIVE_BUCKET` was blank.
+- **Dashboard** rendered in headless Chromium with no page errors
+  (`docs/images/dashboard.png`). The first render showed that a short spike fell
+  between Grafana's default 15s steps; fixed with `timeInterval: 5s`.
+- **Not verified**: anything on GCP, and the deploy workflow, which has only been
+  linted.
+
+## Session 4 — GKE Autopilot Terraform (2026-10-15)
+
+- `terraform fmt`/`validate` clean. With a short-lived `gcloud` access token,
+  ran a read-only `terraform plan` against `netflow-sentry-90462`: **16 to add**
+  with `create_cluster=false` (default), **25 to add** with `true`; 0 change /
+  0 destroy in both. Nothing was applied, so no GCP resources exist yet and
+  the cluster's real create/destroy behaviour is unverified.
 
 ## Session 3 — GCS archival (2026-10-15)
 
@@ -39,10 +78,10 @@ AWS-specific artifact anywhere was an unused `aws` extra (`boto3`) in
 `pyproject.toml`, which was renamed to `gcp` (`google-cloud-storage`) as
 part of this change. No infrastructure of either provider has been
 provisioned at this point — this was a planning-only pivot, reflected in
-`roadmap.md`, `architecture.md`, `README.md`, and `CLAUDE.md`. Compute
+`roadmap.md`, `architecture.md` and `README.md`. Compute
 target for the collector deploy was chosen as **GKE Autopilot** (over Cloud
-Run or a bare Compute Engine VM) specifically for the Kubernetes resume
-signal — see `roadmap.md` §2 for the trade-off discussion.
+Run or a bare Compute Engine VM) so the collector runs on
+Kubernetes — see `roadmap.md` for the reasoning.
 
 ## Session 1 — initial build, bare-process smoke test
 
@@ -137,13 +176,11 @@ Goal: close the gap Session 1 left open.
     (ESTABLISHED/LISTEN/NONE/SYN_SENT), active agents stat = 1, last batch
     size chart, batches-received-per-agent chart. No "No data" placeholder
     panels. `pageerror` array was empty.
-11. Sent the screenshot to the user via `SendUserFile` so it could be
-    inspected outside the session too.
-12. Cleanup: removed the temporary `node_modules_tmp/` Playwright install
+11. Cleanup: removed the temporary `node_modules_tmp/` Playwright install
     directory, confirmed `git status` was clean (no stray files leaked into
     the repo), stopped a leftover background `find /` process from an
     earlier (abandoned) attempt to locate `chromium-cli` on disk.
-13. Noticed and fixed an unrelated deprecation warning — `docker-compose.yml`
+12. Noticed and fixed an unrelated deprecation warning — `docker-compose.yml`
     had a `version: "3.9"` key that Compose v2 no longer needs and warns
     about on every invocation. Removed it, re-ran `docker compose config
     --quiet` to confirm the file still validates, and committed as `c44591b`
