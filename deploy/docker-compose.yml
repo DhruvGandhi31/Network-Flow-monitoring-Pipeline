@@ -1,3 +1,5 @@
+# Local stack. Everything except the agents' gRPC port is bound to localhost:
+# Grafana uses a default password, and Prometheus and /metrics have no login.
 services:
   collector:
     build:
@@ -5,17 +7,23 @@ services:
       dockerfile: docker/collector.Dockerfile
     ports:
       - "50051:50051"
-      - "9100:9100"
+      - "127.0.0.1:9100:9100"
     environment:
       GRPC_PORT: "50051"
       METRICS_PORT: "9100"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9100/metrics', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
 
   agent:
     build:
       context: ..
       dockerfile: docker/agent.Dockerfile
     depends_on:
-      - collector
+      collector:
+        condition: service_healthy
     environment:
       AGENT_ID: "agent-local-1"
       COLLECTOR_ADDRESS: "collector:50051"
@@ -23,18 +31,18 @@ services:
       BATCH_FLUSH_SECONDS: "5"
 
   prometheus:
-    image: prom/prometheus:latest
+    image: prom/prometheus:v3.17.0
     ports:
-      - "9090:9090"
+      - "127.0.0.1:9090:9090"
     volumes:
-      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus:/etc/prometheus:ro
     depends_on:
       - collector
 
   grafana:
-    image: grafana/grafana:latest
+    image: grafana/grafana:13.4.1
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     environment:
       GF_SECURITY_ADMIN_USER: admin
       GF_SECURITY_ADMIN_PASSWORD: admin

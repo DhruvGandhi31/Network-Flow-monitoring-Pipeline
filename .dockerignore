@@ -1,0 +1,11 @@
+# Allowlist: only what the Dockerfiles copy. Keeps .venv, Terraform providers,
+# local settings and secrets out of the build context.
+*
+!proto
+!scripts
+!src
+!pyproject.toml
+!requirements.txt
+**/__pycache__
+**/*.egg-info
+src/netflow_sentry/proto_gen/*_pb2*
