@@ -1,0 +1,30 @@
+# Shown at http://localhost:9090/alerts. Nothing is sent anywhere until an
+# Alertmanager is configured in prometheus.yml.
+groups:
+  - name: netflow-sentry
+    rules:
+      - alert: CollectorDown
+        expr: up{job="netflow-collector"} == 0
+        for: 30s
+        labels: { severity: critical }
+        annotations:
+          summary: "Prometheus cannot scrape the collector"
+
+      - alert: AgentsDisconnected
+        expr: netflow_active_agents < max_over_time(netflow_active_agents[15m])
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: "Fewer agents are connected than earlier in the last 15 minutes ({{ $value }} now)"
+
+      - alert: FlowAnomaly
+        expr: increase(netflow_anomalies_total[2m]) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: "Unusual connection count ({{ $labels.kind }}) on {{ $labels.agent_id }}"
+
+      - alert: ArchiveUnhealthy
+        expr: increase(netflow_archive_write_failures_total[5m]) > 0 or increase(netflow_archive_records_dropped_total[5m]) > 0
+        labels: { severity: critical }
+        annotations:
+          summary: "Flow archival is failing or dropping records"
