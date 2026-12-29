@@ -22,7 +22,7 @@ flags, and no hardcoded addresses in application code.
 | `ANOMALY_WARMUP_BATCHES` | `CollectorConfig` | `12` | Batches to learn from before flagging anything (one minute at the default interval). |
 | `ARCHIVE_BUCKET` | `CollectorConfig` | *(unset)* | GCS bucket for raw-record archival. Unset (and no `ARCHIVE_LOCAL_DIR`) disables archival entirely. Credentials come from Application Default Credentials (Workload Identity on GKE). |
 | `ARCHIVE_LOCAL_DIR` | `CollectorConfig` | *(unset)* | Archive to this local directory instead of GCS — for development/testing without cloud access. Setting both this and `ARCHIVE_BUCKET` is a startup error. |
-| `ARCHIVE_FLUSH_SECONDS` | `CollectorConfig` | `60` | Interval at which buffered records are written as a single object. |
+| `ARCHIVE_FLUSH_SECONDS` | `CollectorConfig` | `60` | Interval at which buffered records are written as a single object. Together with the cap below this limits archival to about 830 records a second; lower it if records are being dropped. |
 | `ARCHIVE_MAX_BUFFERED_RECORDS` | `CollectorConfig` | `50000` | Cap on records held in memory awaiting a flush; overflow is dropped and counted in `netflow_archive_records_dropped_total`. |
 
 ## Where each is set today

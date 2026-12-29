@@ -12,9 +12,10 @@ quick-start; this folder is the deep dive.
 3. [components.md](components.md) — the agent and collector implementations, module by module.
 4. [observability.md](observability.md) — every Prometheus metric emitted and every Grafana panel, with the PromQL behind each.
 5. [deployment.md](deployment.md) — Dockerfiles, Compose stack, Kubernetes manifests, and the CI and deploy workflows.
-6. [configuration.md](configuration.md) — every environment variable, its default, and what reads it.
-7. [verification-log.md](verification-log.md) — the actual commands run and real output observed while building this, session by session.
-8. [roadmap.md](roadmap.md) — what is built, what still needs a real GCP project to confirm, and possible next steps.
+6. [gcp-deployment-guide.md](gcp-deployment-guide.md) — Google Cloud from scratch: every step, cost, teardown, troubleshooting, decisions and known issues.
+7. [configuration.md](configuration.md) — every environment variable, its default, and what reads it.
+8. [verification-log.md](verification-log.md) — the actual commands run and real output observed while building this, session by session.
+9. [roadmap.md](roadmap.md) — what is built, what is still unconfirmed, and possible next steps.
 
 ## One-paragraph summary
 

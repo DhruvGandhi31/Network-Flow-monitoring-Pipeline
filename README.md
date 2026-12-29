@@ -122,11 +122,26 @@ The collector can run on GKE Autopilot, with archival to Cloud Storage:
 3. [`deploy.yml`](.github/workflows/deploy.yml) builds, pushes and deploys after
    CI passes on `main`. It does nothing until its repository variables are set.
 
-The cluster and load balancer cost money while they exist.
+**[Step-by-step guide](docs/gcp-deployment-guide.md)**, from an empty Google account to
+a running collector, with costs, teardown and troubleshooting. The cluster and load
+balancer cost roughly $1 to $3.50 a day while they exist.
 
-> **Not yet run on Google Cloud.** The manifests have been deployed to a local
-> k3s cluster and archival has been tested against a GCS emulator. The Terraform
-> has been planned but not applied, and the deploy workflow has never run.
+### Tested on Google Cloud
+
+Deployed to GKE Autopilot on 2026-12-29, with agents connecting from outside Google's
+network:
+
+| Test | Result |
+|---|---|
+| 50 agents, 500 records/s | Every batch acknowledged, median 201 ms (Australia to Iowa) |
+| Collector pod deleted mid-stream | Agent streaming again in 9 s; all 25,521 acknowledged records were in the bucket |
+| Connection spike on a real host | Flagged as an anomaly (z = 10.7) and alerted |
+| Access from another network | Blocked |
+| Collector's access to the bucket | Can add files; can't read, overwrite or delete them |
+| 2,000 records/s, past the archive's limit | Agents unaffected, but nearly half the records weren't archived. All were counted, and an alert fired |
+
+All 14 tests are in the [verification log](docs/verification-log.md). The deploy
+workflow and the teardown haven't been run yet.
 
 ## Limitations
 
@@ -134,6 +149,8 @@ The cluster and load balancer cost money while they exist.
   port on a trusted network. The Kubernetes setup only admits an address range
   you choose.
 - **One collector.** Metrics live in its memory, so it can't be scaled out as is.
+- **Archiving tops out at about 830 records a second** by default. Beyond that records
+  are dropped and counted. Setting `ARCHIVE_FLUSH_SECONDS=10` handled 2,000 a second.
 - **No replay.** A batch in flight when a connection breaks is lost.
 - **Alerts aren't delivered anywhere** until you add an Alertmanager. They do
   show in Prometheus.
@@ -156,6 +173,7 @@ src/netflow_sentry/
 deploy/                 Compose stack, Prometheus, Grafana, Kubernetes
 docker/                 one Dockerfile per service
 infra/terraform/        Google Cloud infrastructure
+scripts/                gRPC code generation, deploy settings, load test
 docs/                   design notes and reference
 ```
 

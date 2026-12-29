@@ -73,7 +73,8 @@ top of the file and come from `terraform output`. This also makes it safe to
 destroy the cluster: clear `GKE_CLUSTER` and pushes to `main` only publish
 images. GitHub authenticates with its OIDC token, so no key is stored.
 
-It has not been run yet.
+It has not been run yet. The first deployment was done by hand; see
+[gcp-deployment-guide.md](gcp-deployment-guide.md).
 
 ## Running it
 
@@ -96,4 +97,5 @@ cluster-internal Service for `/metrics`. Per-project values (image, GCP
 service account, bucket, agent source range) live in one Kustomize settings
 file, filled from `terraform output`. Apply with `kubectl apply -k deploy/k8s`.
 See `deploy/k8s/README.md` for the deploy/teardown steps, design notes, and
-what has been verified (a local k3s run so far, not GKE yet).
+what has been verified. For the whole process from an empty account, see
+[gcp-deployment-guide.md](gcp-deployment-guide.md).

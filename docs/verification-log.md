@@ -5,6 +5,78 @@ has merely been written. Kept so future work doesn't have to guess whether a
 claim like "the dashboard works" was verified or assumed. The
 rule it enforces: nothing is called done from reading code alone.
 
+## Session 6 — first deployment to Google Cloud (2026-12-29)
+
+A new project, `terraform apply`, and the collector on GKE Autopilot in
+`us-central1`, built from commit `2f363b8` on `main`. The agent and load generator ran
+on a Windows machine in Australia, outside Google's network. The steps are in
+[gcp-deployment-guide.md](gcp-deployment-guide.md).
+
+### Deployment
+
+| Step | Result |
+|---|---|
+| `terraform apply` | 25 added, no errors, first attempt. The cluster took 6m29s |
+| `terraform plan` afterwards | No changes: the real infrastructure matches the code |
+| Image build (Cloud Build) | Both images in 1m23s |
+| First rollout | 2m25s, including starting the first machine (GKE 1.36.6) |
+| Pod as admitted by Autopilot | `Guaranteed` QoS, UID 10001, read-only root filesystem, all capabilities dropped. Nothing was rewritten |
+
+### Tests
+
+| # | Test | Result |
+|---|---|---|
+| 1 | Real agent streams through the load balancer | Pass. First batch acknowledged with 557 records |
+| 2 | Connection from another network (a Cloud Build machine) | Pass. Port 50051 timed out, while a control connection from the same machine worked |
+| 3 | Metrics port from outside | Pass. Closed, both from the allowed IP and from elsewhere |
+| 4 | Pod identity | Pass. Runs as the collector service account through Workload Identity, with no key file |
+| 5 | Bucket permissions, using a real object | Pass. The pod can create; read, list, overwrite and delete all return 403. So does writing to another bucket |
+| 6 | Anonymous access to the bucket | Pass. HTTP 401, public access prevention enforced |
+| 7 | 400 extra local connections | Pass. `spike from windows-host: 1547 records, expected about 741 (z=10.7)` |
+| 8 | Pod deleted mid-stream | Pass. The old pod uploaded its buffer before exiting. The agent's next acknowledged batch came 9s after the disconnect |
+| 9 | Records acknowledged against records in the bucket, first pod | Pass. 25,521 and 25,521 |
+| 10 | 50 agents, 500 records/s, 90s | Pass. 900 of 900 batches acknowledged. Median 201 ms, p95 211 ms. 22m CPU and 79 MiB, sampled once |
+| 11 | 80 agents against the limit of 64 | Pass. Exactly 17 refused with `RESOURCE_EXHAUSTED` (one slot was the real agent's), which kept streaming |
+| 12 | 50 agents, 2,000 records/s, 120s: more than the archive buffer holds | As designed. 1,200 of 1,200 batches acknowledged and no restart, but 115,829 records missing from the archive. All were counted: 361,630 received = 245,801 written + 115,829 dropped |
+| 13 | Alerts, from a local Prometheus scraping the cloud collector | Pass. `FlowAnomaly`, `ArchiveUnhealthy` and `AgentsDisconnected` fired |
+| 14 | Same load as 12 with `ARCHIVE_FLUSH_SECONDS=10` | Pass. 240,000 of 240,000 archived. p95 rose to 406 ms. Setting removed afterwards |
+
+Latency is mostly distance between Australia and Iowa: the same script against a
+collector on the same machine had a median of 2 ms. Tests 10 to 12 and 14 use
+`scripts/load_test.py`.
+
+![Dashboard fed by the collector on GKE](images/gcp-dashboard.png)
+
+The dashboard during tests 12 and 7 (repeated). The red figure is test 12's drops.
+
+### Problems found
+
+Details, workarounds and proposed fixes are in the guide's
+[known issues](gcp-deployment-guide.md#known-issues). None is fixed in the code yet.
+
+- **The archive buffer limits throughput to about 830 records a second**, because it is
+  uploaded on a timer only, not when it fills. Not visible locally, where nothing had
+  sent that much.
+- **One warning per dropped batch** wrote 538 log lines in about two minutes.
+- **Cloud Logging marks every collector line as `ERROR`**, because Python logs to stderr.
+- **A new project's default network allows SSH and RDP from anywhere.**
+
+### Surprises that weren't bugs
+
+- The load balancer dropped traffic for about 55 seconds after its address appeared.
+  The agent's first attempt timed out and it recovered by itself.
+- `cannot EnsureLoadBalancer() with no hosts` appears while Autopilot has no machines.
+- Deleting an object that doesn't exist returned 404 rather than 403, which looked like
+  the pod might have delete rights. Repeating it with a real object gave 403.
+- Reusing agent names with smaller batches in test 11 raised `drop` anomalies.
+  Correct: the baselines came from test 10.
+- `kubectl port-forward` ends when its pod is replaced.
+
+### Not verified
+
+The deploy workflow, `terraform destroy`, TLS (not built), pcap mode against the cloud
+collector, and anything running longer than about half an hour.
+
 ## Session 5 — reconnects, anomaly detection, pcap mode, deployment (2026-12-29)
 
 - **Compose stack** with three agents: the bundled one, one on the Windows host
