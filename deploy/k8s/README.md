@@ -19,6 +19,9 @@ in `infra/terraform`, which creates the Workload Identity binding for exactly
 
 ## Deploy
 
+The short version. [docs/gcp-deployment-guide.md](../../docs/gcp-deployment-guide.md) explains
+every step from an empty Google account.
+
 ```bash
 # 1. Infra (from infra/terraform), with the cluster switched on
 terraform apply -var create_cluster=true
@@ -87,7 +90,7 @@ documentation range (`203.0.113.0/32`) that admits nobody until it's set.
 
 ## Verified so far
 
-Without GCP, on a throwaway k3s cluster (`rancher/k3s:v1.31.4-k3s1` in
+On a throwaway k3s cluster (`rancher/k3s:v1.31.4-k3s1` in
 Docker), with the real collector and agent images:
 
 - `kubectl kustomize` renders all four replacements (no `SET_BY_KUSTOMIZE`
@@ -108,6 +111,8 @@ Docker), with the real collector and agent images:
 - `scripts/render_k8s_settings.sh`, which the deploy workflow uses, produced a
   `settings.yaml` that applied and rolled out.
 
-Not yet verified on GKE: Autopilot admission of these specs, the GCP network
-load balancer and its firewall source ranges, Workload Identity, and real
-writes to GCS. For the k3s run, `ARCHIVE_BUCKET` was blank.
+On GKE Autopilot (2026-12-29): the pod was admitted with its security settings
+unchanged, the load balancer admitted only `agentSourceRange`, Workload Identity gave
+the pod write-only access to the bucket, and every record acknowledged before a pod was
+deleted was found in the archive. Results are in
+[docs/verification-log.md](../../docs/verification-log.md).

@@ -78,6 +78,8 @@ target whatever project `gcloud` happens to have active.
 - `.terraform.lock.hcl` is committed to pin provider versions.
 - The bucket has `force_destroy = true` so `terraform destroy` works even
   with archived objects in it. Revisit before storing anything you care about.
-- CI runs `fmt -check` and `validate`. Locally, `plan` has been run against the
-  real project (16 resources to add with the cluster off, 25 with it on), but
-  nothing has been `apply`-ed yet.
+- CI runs `fmt -check` and `validate`. With the cluster on, `apply` created all 25
+  resources in a new project on 2026-12-29 and a second `plan` showed no changes.
+  `destroy` has not been run yet.
+- Once the cluster exists, keep passing `-var create_cluster=true`. An `apply`
+  without it deletes the cluster.

@@ -4,26 +4,21 @@
 
 | Area | State |
 |---|---|
-| Archival to Cloud Storage | Built. Tested with the real client library against a GCS emulator, not against a real bucket |
-| Terraform for GCP | Built. Validated and planned, never applied |
-| Kubernetes manifests | Built. Deployed to a local k3s cluster, not to GKE |
-| Deploy workflow | Built. Linted, and its settings script was used for the k3s deployment. The workflow itself has never run |
+| Archival to Cloud Storage | Built and verified on a real bucket. Limited to about 830 records a second by default (see below) |
+| Terraform for GCP | Built and applied to a real project. `destroy` not run yet |
+| Kubernetes manifests | Built and verified on GKE Autopilot |
+| Deploy workflow | Built. Linted, and its settings script was used for the GKE deployment. The workflow itself has never run |
 | Anomaly detection | Built and verified live |
 | Byte and packet counters (pcap) | Built and verified live on Linux (container) and Windows |
 
 ## What remains to be confirmed on GCP
 
-This needs a project with billing enabled, and costs money while it runs:
+1. **The deploy workflow.** Set the repository variables listed in
+   [gcp-deployment-guide.md](gcp-deployment-guide.md#automatic-deploys-from-github)
+   and run it.
+2. **Teardown**: `kubectl delete -k`, then `terraform destroy`.
 
-1. `terraform apply -var create_cluster=true` in `infra/terraform`.
-2. Set the repository variables listed at the top of
-   `.github/workflows/deploy.yml` from `terraform output`, and run the workflow.
-3. Confirm the rollout, that an agent outside the cluster can stream through the
-   load balancer, and that objects arrive in the bucket. That exercises Workload
-   Identity, which nothing local can.
-4. `kubectl delete -k deploy/k8s`, then `terraform destroy`.
-
-Record the result in `verification-log.md`.
+Record the results in `verification-log.md`.
 
 ## Decisions
 
@@ -42,6 +37,16 @@ deployment and restart handling.
 monitored. The Compose `agent` service is a demonstration.
 
 ## Possible next steps
+
+Found by the first cloud deployment
+([details](gcp-deployment-guide.md#known-issues)):
+
+- **Upload the archive buffer when it fills**, not only on a timer.
+- **Log to stdout or as JSON**, so Cloud Logging shows the right severity, and
+  summarise dropped-record warnings.
+- **A dedicated network in Terraform** instead of the project's default one.
+
+Larger:
 
 - **TLS and agent authentication** on the gRPC port. This should come before any
   deployment that accepts agents over the internet.

@@ -1,0 +1,24 @@
+# Builds and pushes both images with Google Cloud Build, for deploying by hand without
+# a local Docker. The deploy workflow doesn't use this; it builds on GitHub's runners.
+# See docs/gcp-deployment-guide.md, step 5.
+steps:
+  - id: collector
+    name: gcr.io/cloud-builders/docker
+    waitFor: ["-"]
+    args: [build, -f, docker/collector.Dockerfile, -t, "${_REPO}/collector:${_TAG}", .]
+  - id: agent
+    name: gcr.io/cloud-builders/docker
+    waitFor: ["-"]
+    args: [build, -f, docker/agent.Dockerfile, -t, "${_REPO}/agent:${_TAG}", .]
+
+images:
+  - "${_REPO}/collector:${_TAG}"
+  - "${_REPO}/agent:${_TAG}"
+
+substitutions:
+  _REPO: us-central1-docker.pkg.dev/${PROJECT_ID}/netflow-sentry
+
+options:
+  dynamicSubstitutions: true
+
+timeout: 900s
