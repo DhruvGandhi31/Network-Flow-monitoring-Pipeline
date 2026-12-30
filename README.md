@@ -13,18 +13,10 @@ Storage. A Grafana dashboard and alert rules are included.
 
 ## How it works
 
-```mermaid
-flowchart LR
-    subgraph hosts[Monitored hosts]
-        A1[Agent]
-        A2[Agent]
-    end
-    A1 -->|FlowBatch over gRPC| C[Collector]
-    A2 -->|FlowBatch over gRPC| C
-    P[Prometheus] -->|scrapes /metrics| C
-    G[Grafana] -->|PromQL| P
-    C -.->|optional: gzipped NDJSON| S[(Cloud Storage)]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/architecture-dark.png">
+  <img alt="Agents on monitored hosts stream to one collector over gRPC. The collector exposes metrics that Prometheus scrapes and Grafana displays, detects anomalies, and can archive raw records to Cloud Storage." src="docs/images/architecture.png">
+</picture>
 
 - **One long-lived stream per agent.** Batches go up and acknowledgements come
   back on the same bidirectional gRPC call. Agents reconnect with exponential
@@ -141,7 +133,7 @@ network:
 | 2,000 records/s, past the archive's limit | Agents unaffected, but nearly half the records weren't archived. All were counted, and an alert fired |
 
 All 14 tests are in the [verification log](docs/verification-log.md). The deploy
-workflow and the teardown haven't been run yet.
+workflow has since deployed to the same cluster. The teardown hasn't been run yet.
 
 ## Limitations
 

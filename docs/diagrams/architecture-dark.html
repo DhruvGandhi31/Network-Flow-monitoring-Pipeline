@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>netflow-sentry architecture</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root { --color-paper: #2d3142; --color-ink: #f5f5f5; --color-muted: #bfc0c0; --color-accent: #f08a59; }
+    body { font-family: 'Geist', system-ui, sans-serif; background: var(--color-paper); color: var(--color-ink); padding: 3rem 2rem; }
+    .frame { max-width: 1200px; width: 100%; margin: 0 auto; }
+    .eyebrow { font: 500 0.66rem 'Geist Mono', ui-monospace, monospace; letter-spacing: 0.18em; text-transform: uppercase; color: var(--color-muted); margin-bottom: 0.5rem; }
+    h1 { font: 400 2rem/1.15 'Instrument Serif', serif; margin-bottom: 1.5rem; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+    svg { width: 100%; min-width: 968px; display: block; }
+    @media print { .diagram-container { overflow-x: visible; } svg { min-width: 0; } }
+  </style>
+</head>
+<body>
+  <!-- Source of docs/images/architecture-dark.png. Keep architecture.html and architecture-dark.html in step. -->
+  <div class="frame">
+    <p class="eyebrow">Architecture</p>
+    <h1>netflow-sentry</h1>
+    <div class="diagram-container">
+      <svg viewBox="0 0 968 308" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="architecture-dark-title architecture-dark-desc">
+        <title id="architecture-dark-title">netflow-sentry architecture</title>
+        <desc id="architecture-dark-desc">Agents on monitored hosts stream flow batches over gRPC to one collector, which turns them into metrics for Prometheus and Grafana, detects anomalies, and can archive raw records to Cloud Storage.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bfc0c0"/></marker>
+        </defs>
+        <rect width="100%" height="100%" fill="#2d3142"/>
+        <rect x="24" y="24" width="192" height="260" rx="8" fill="rgba(245,245,245,0.02)" stroke="rgba(245,245,245,0.10)" stroke-width="0.8"/>
+        <text x="40" y="52" fill="#949eb2" font-size="11" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.12em">MONITORED HOSTS</text>
+        <rect x="640" y="24" width="304" height="144" rx="8" fill="rgba(245,245,245,0.02)" stroke="rgba(245,245,245,0.10)" stroke-width="0.8"/>
+        <text x="656" y="52" fill="#949eb2" font-size="11" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.12em">OBSERVABILITY</text>
+        <line x1="200" y1="116" x2="328" y2="116" stroke="#bfc0c0" stroke-width="1.4" marker-end="url(#arrow)"/>
+        <line x1="200" y1="236" x2="328" y2="236" stroke="#bfc0c0" stroke-width="1.4" marker-end="url(#arrow)"/>
+        <line x1="536" y1="116" x2="656" y2="116" stroke="#bfc0c0" stroke-width="1.4" marker-end="url(#arrow)"/>
+        <line x1="776" y1="116" x2="840" y2="116" stroke="#bfc0c0" stroke-width="1.4" marker-end="url(#arrow)"/>
+        <line x1="536" y1="236" x2="640" y2="236" stroke="#bfc0c0" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+        <rect x="228" y="92" width="88" height="16" rx="2" fill="#2d3142"/>
+        <text x="272" y="104" fill="#bfc0c0" font-size="11" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">GRPC STREAM</text>
+        <rect x="228" y="212" width="88" height="16" rx="2" fill="#2d3142"/>
+        <text x="272" y="224" fill="#bfc0c0" font-size="11" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">GRPC STREAM</text>
+        <rect x="556" y="92" width="64" height="16" rx="2" fill="#2d3142"/>
+        <text x="588" y="104" fill="#bfc0c0" font-size="11" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">/METRICS</text>
+        <rect x="780" y="92" width="56" height="16" rx="2" fill="#2d3142"/>
+        <text x="808" y="104" fill="#bfc0c0" font-size="11" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">PROMQL</text>
+        <rect x="552" y="212" width="72" height="16" rx="2" fill="#2d3142"/>
+        <text x="588" y="224" fill="#bfc0c0" font-size="11" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">NDJSON.GZ</text>
+        <rect x="40" y="80" width="160" height="72" rx="6" fill="#393e53" stroke="#f5f5f5" stroke-width="1"/>
+        <text x="120" y="112" fill="#f5f5f5" font-size="16" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Agent</text>
+        <text x="120" y="132" fill="#bfc0c0" font-size="12" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">connection table</text>
+        <rect x="40" y="200" width="160" height="72" rx="6" fill="#393e53" stroke="#f5f5f5" stroke-width="1"/>
+        <text x="120" y="232" fill="#f5f5f5" font-size="16" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Agent</text>
+        <text x="120" y="252" fill="#bfc0c0" font-size="12" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">packet capture</text>
+        <rect x="328" y="24" width="208" height="260" rx="6" fill="#2d3142" stroke="#2d3142" stroke-width="1"/>
+        <rect x="328" y="24" width="208" height="260" rx="6" fill="rgba(240,138,89,0.10)" stroke="#f08a59" stroke-width="1.4"/>
+        <text x="432" y="56" fill="#f5f5f5" font-size="18" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Collector</text>
+        <text x="432" y="76" fill="#bfc0c0" font-size="12" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">:50051 in, :9100 out</text>
+        <rect x="344" y="92" width="176" height="48" rx="6" fill="#393e53" stroke="rgba(245,245,245,0.30)" stroke-width="1"/>
+        <text x="432" y="121" fill="#f5f5f5" font-size="14" font-weight="500" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Metrics</text>
+        <rect x="344" y="152" width="176" height="48" rx="6" fill="#393e53" stroke="rgba(245,245,245,0.30)" stroke-width="1"/>
+        <text x="432" y="181" fill="#f5f5f5" font-size="14" font-weight="500" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Anomaly detection</text>
+        <rect x="344" y="212" width="176" height="48" rx="6" fill="#393e53" stroke="rgba(245,245,245,0.30)" stroke-width="1"/>
+        <text x="432" y="241" fill="#f5f5f5" font-size="14" font-weight="500" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Archive buffer</text>
+        <rect x="656" y="80" width="120" height="72" rx="6" fill="#393e53" stroke="#f5f5f5" stroke-width="1"/>
+        <text x="716" y="112" fill="#f5f5f5" font-size="16" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Prometheus</text>
+        <text x="716" y="132" fill="#bfc0c0" font-size="12" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">alert rules</text>
+        <rect x="840" y="80" width="88" height="72" rx="6" fill="#393e53" stroke="#f5f5f5" stroke-width="1"/>
+        <text x="884" y="112" fill="#f5f5f5" font-size="16" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Grafana</text>
+        <text x="884" y="132" fill="#bfc0c0" font-size="12" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">dashboard</text>
+        <rect x="640" y="188" width="304" height="96" rx="6" fill="rgba(245,245,245,0.02)" stroke="#949eb2" stroke-width="1" stroke-dasharray="4,3"/>
+        <text x="792" y="232" fill="#f5f5f5" font-size="16" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Cloud Storage</text>
+        <text x="792" y="252" fill="#bfc0c0" font-size="12" font-weight="400" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">optional archive of raw records</text>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>
