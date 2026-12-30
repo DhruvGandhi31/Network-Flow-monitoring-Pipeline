@@ -5,9 +5,8 @@ each step does, what it costs, and how to remove it all. This is the path used f
 the first real deployment on 2026-12-29; the tests and their results are in
 [verification-log.md](verification-log.md).
 
-Three things here were *not* run as written: `kubectl` was given a token directly
-instead of using the login plugin and `get-credentials` (step 7), the automatic deploy
-from GitHub, and the teardown.
+Two things here were *not* run as written: `kubectl` was given a token directly instead
+of using the login plugin and `get-credentials` (step 7), and the teardown.
 
 Contents: [What you end up with](#what-you-end-up-with) ·
 [Cost](#cost) · [Before you start](#before-you-start) · [Deploy](#deploy) ·
@@ -293,8 +292,9 @@ workflow again.
 Then run *Actions > Deploy > Run workflow*, or push to `main`. Before destroying the
 cluster, delete `GKE_CLUSTER`, or the next push fails trying to deploy to it.
 
-**This workflow has not been run yet.** The first deployment was done by hand, with
-the steps above.
+A run takes about a minute and a half. If you forget the secret, the images are still
+pushed but the deploy job stops with `AGENT_SOURCE_RANGE: is not set`, and the running
+collector is left alone.
 
 ## Tear down
 
@@ -333,6 +333,7 @@ written.
 | `ImagePullBackOff` | The tag in `settings.yaml` was never pushed. Repeat step 5 with the same `TAG` |
 | `kubectl`: `gke-gcloud-auth-plugin not found` | Install the plugin (see [Before you start](#before-you-start)) and open a new terminal |
 | `netflow_archive_records_dropped_total` rises | More records than the archive buffer holds: see [Known issues](#known-issues) |
+| Deploy workflow: `AGENT_SOURCE_RANGE: is not set` | GitHub found no repository secret called exactly `AGENT_SOURCE_NAME`. Check that it's on the *Secrets* tab, under *Actions*. In a working run its value shows as `***` |
 | Terraform: `Error 403 ... API has not been used` | The API was only just enabled. Wait a minute and run it again |
 
 ## Decisions

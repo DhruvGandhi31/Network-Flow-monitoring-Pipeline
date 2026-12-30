@@ -5,6 +5,24 @@ has merely been written. Kept so future work doesn't have to guess whether a
 claim like "the dashboard works" was verified or assumed. The
 rule it enforces: nothing is called done from reading code alone.
 
+## Session 7 — deploy workflow (2026-12-31)
+
+- **First two runs failed**, one started by hand and one automatically by the merge.
+  Both logged in to Google without a stored key and pushed the images, then stopped at
+  `AGENT_SOURCE_RANGE: is not set`, because GitHub found no `AGENT_SOURCE_NAME` secret.
+  Nothing was applied and the running collector was unaffected.
+- **Third run succeeded** once the secret was in place: started by hand, commit
+  `8af8a0f`, 1m25s in total, 37s of it the deploy job.
+- **Checked on the cluster afterwards**: the running image has that commit's tag, and the
+  load balancer admits only the address in the secret.
+- **Real agent** on a Windows host: 15 batches in 72 seconds, no errors. All 1,549
+  acknowledged records were archived.
+- **Decision: the allowed IP range is a secret, not a variable.** It isn't a credential,
+  but the repository's workflow logs are public. The workflow also masks the address
+  without its `/32`, which collector logs contain and GitHub wouldn't hide by itself.
+- **Not verified**: a deploy started by a merge that succeeds from start to finish, and
+  `terraform destroy`.
+
 ## Session 6 — first deployment to Google Cloud (2026-12-29)
 
 A new project, `terraform apply`, and the collector on GKE Autopilot in

@@ -7,18 +7,13 @@
 | Archival to Cloud Storage | Built and verified on a real bucket. Limited to about 830 records a second by default (see below) |
 | Terraform for GCP | Built and applied to a real project. `destroy` not run yet |
 | Kubernetes manifests | Built and verified on GKE Autopilot |
-| Deploy workflow | Built. Linted, and its settings script was used for the GKE deployment. The workflow itself has never run |
+| Deploy workflow | Built and verified: started by hand, it deployed to GKE |
 | Anomaly detection | Built and verified live |
 | Byte and packet counters (pcap) | Built and verified live on Linux (container) and Windows |
 
 ## What remains to be confirmed on GCP
 
-1. **The deploy workflow.** Set the repository variables listed in
-   [gcp-deployment-guide.md](gcp-deployment-guide.md#automatic-deploys-from-github)
-   and run it.
-2. **Teardown**: `kubectl delete -k`, then `terraform destroy`.
-
-Record the results in `verification-log.md`.
+**Teardown**: `kubectl delete -k`, then `terraform destroy`. Record the result in `verification-log.md`.
 
 ## Decisions
 

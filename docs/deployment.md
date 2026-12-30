@@ -73,7 +73,7 @@ top of the file and come from `terraform output`. This also makes it safe to
 destroy the cluster: clear `GKE_CLUSTER` and pushes to `main` only publish
 images. GitHub authenticates with its OIDC token, so no key is stored.
 
-It has not been run yet. The first deployment was done by hand; see
+First successful run: 2026-12-31, in about a minute and a half. For setting it up, see
 [gcp-deployment-guide.md](gcp-deployment-guide.md).
 
 ## Running it
