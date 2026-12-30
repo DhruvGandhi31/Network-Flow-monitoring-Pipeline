@@ -7,9 +7,14 @@
 #   Push images:  GCP_WORKLOAD_IDENTITY_PROVIDER, GCP_SERVICE_ACCOUNT,
 #                 ARTIFACT_REGISTRY_REPO
 #   Also deploy:  GKE_CLUSTER, GCP_REGION, GCP_PROJECT_ID, ARCHIVE_BUCKET,
-#                 COLLECTOR_SERVICE_ACCOUNT, AGENT_SOURCE_RANGE
+#                 COLLECTOR_SERVICE_ACCOUNT
 #
-# None of them are secrets: authentication is GitHub OIDC, with no stored key.
+# and one secret (same page, Secrets tab):
+#
+#   AGENT_SOURCE_NAME   who may connect to the collector, e.g. 1.2.3.4/32. Not a
+#                       credential, but logs of a public repository are public.
+#
+# No key is stored anywhere: authentication is GitHub OIDC.
 name: Deploy
 
 on:
@@ -95,8 +100,13 @@ jobs:
           COLLECTOR_IMAGE: ${{ vars.ARTIFACT_REGISTRY_REPO }}/collector:${{ env.COMMIT }}
           COLLECTOR_SERVICE_ACCOUNT: ${{ vars.COLLECTOR_SERVICE_ACCOUNT }}
           ARCHIVE_BUCKET: ${{ vars.ARCHIVE_BUCKET }}
-          AGENT_SOURCE_RANGE: ${{ vars.AGENT_SOURCE_RANGE }}
-        run: bash scripts/render_k8s_settings.sh > settings.yaml && mv settings.yaml deploy/k8s/settings.yaml
+          AGENT_SOURCE_RANGE: ${{ secrets.AGENT_SOURCE_NAME }}
+        run: |
+          # GitHub hides the secret as written (1.2.3.4/32). Hide the bare address too,
+          # because collector logs, printed below on failure, contain it.
+          echo "::add-mask::${AGENT_SOURCE_RANGE%/*}"
+          bash scripts/render_k8s_settings.sh > settings.yaml
+          mv settings.yaml deploy/k8s/settings.yaml
 
       - name: Apply and wait for the rollout
         run: |

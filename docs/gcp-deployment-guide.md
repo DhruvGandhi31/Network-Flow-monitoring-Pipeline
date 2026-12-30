@@ -284,12 +284,14 @@ until you add these under *Settings > Secrets and variables > Actions > Variable
 | `GCP_PROJECT_ID` | your project ID |
 | `ARCHIVE_BUCKET` | `terraform output -raw archive_bucket` |
 | `COLLECTOR_SERVICE_ACCOUNT` | `terraform output -raw collector_service_account` |
-| `AGENT_SOURCE_RANGE` | your IP followed by `/32` |
+
+On the *Secrets* tab of the same page, add one secret, `AGENT_SOURCE_NAME`: your IP
+followed by `/32`. It isn't a credential, but on a public repository the workflow logs
+are public, and a secret is hidden in them. Update it when your IP changes, then run the
+workflow again.
 
 Then run *Actions > Deploy > Run workflow*, or push to `main`. Before destroying the
 cluster, delete `GKE_CLUSTER`, or the next push fails trying to deploy to it.
-Repository variables aren't masked in workflow logs, so on a public repository assume
-that others can see the IP range.
 
 **This workflow has not been run yet.** The first deployment was done by hand, with
 the steps above.
