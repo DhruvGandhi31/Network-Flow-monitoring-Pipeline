@@ -1,15 +1,47 @@
+<div align="center">
+
 # netflow-sentry
 
-[![CI](https://github.com/DhruvGandhi31/Network-Flow-monitoring-Pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/DhruvGandhi31/Network-Flow-monitoring-Pipeline/actions/workflows/ci.yml)
+**See what every machine on your network is talking to, in one place.**
 
-See what every machine on your network is talking to, in one place.
+[![CI](https://img.shields.io/github/actions/workflow/status/DhruvGandhi31/Network-Flow-monitoring-Pipeline/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=CI)](https://github.com/DhruvGandhi31/Network-Flow-monitoring-Pipeline/actions/workflows/ci.yml)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](pyproject.toml)
+[![gRPC: bidirectional streaming](https://img.shields.io/badge/gRPC-bidirectional_streaming-244C5A?style=flat-square)](docs/protocol.md)
+[![GKE Autopilot: tested](https://img.shields.io/badge/GKE_Autopilot-tested-4285F4?style=flat-square&logo=googlecloud&logoColor=white)](#tested-on-google-cloud)
+[![License: MIT](https://img.shields.io/badge/license-MIT-2ea44f?style=flat-square)](LICENSE)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://skillicons.dev/icons?i=py,docker,kubernetes,terraform,gcp,prometheus,grafana,githubactions&theme=dark">
+  <img alt="Built with Python, Docker, Kubernetes, Terraform, Google Cloud, Prometheus, Grafana and GitHub Actions" src="https://skillicons.dev/icons?i=py,docker,kubernetes,terraform,gcp,prometheus,grafana,githubactions&theme=light">
+</picture>
+
+[Demo](#demo) · [How it works](#how-it-works) · [Quick start](#quick-start) · [Deploy](#deploying-to-google-cloud) · [Limitations](#limitations) · [Docs](docs/README.md)
+
+</div>
 
 A small agent on each host reports its network connections to a central
 collector over gRPC. The collector turns them into Prometheus metrics, flags
 unusual activity per host, and can archive the raw records to Google Cloud
 Storage. A Grafana dashboard and alert rules are included.
 
+## Demo
+
+The included dashboard with three agents. One workstation jumps from about 500
+connections per batch to over 1,100, and its deviation from baseline shoots past
+the dashed threshold, so it's flagged as an anomaly.
+
 ![Grafana dashboard with three agents, showing a connection spike flagged as an anomaly](docs/images/dashboard.png)
+
+<details>
+<summary><b>The same dashboard, fed by a collector on Google Cloud</b></summary>
+
+A Windows host streaming to the collector on GKE, with another connection spike
+flagged. The red figure is records dropped by a deliberate overload test, one of the
+[cloud tests](#tested-on-google-cloud) below.
+
+![Grafana showing a Windows host reporting to the collector on GKE](docs/images/gcp-dashboard.png)
+
+</details>
 
 ## How it works
 
